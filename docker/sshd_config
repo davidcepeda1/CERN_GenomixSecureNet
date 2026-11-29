@@ -1,0 +1,8 @@
+HostKey /hostkeys/ssh_host_ed25519_key
+PermitRootLogin no
+AllowUsers genomix
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+Subsystem sftp internal-sftp
+LogLevel VERBOSE

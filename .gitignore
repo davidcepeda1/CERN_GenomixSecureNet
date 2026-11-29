@@ -1,0 +1,12 @@
+# data: download via scripts/fetch_dataset.sh
+data/*
+!data/PROVENANCE.json
+# secrets: never commit
+docker/keys/
+docker/known_hosts
+.env
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/

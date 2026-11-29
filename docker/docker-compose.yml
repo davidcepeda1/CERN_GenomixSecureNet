@@ -1,0 +1,10 @@
+services:
+  sftp:
+    build: .
+    ports:
+      - "127.0.0.1:2222:22"   # loopback only
+    volumes:
+      - ./keys/authorized_keys:/keys/authorized_keys:ro
+      - hostkeys:/hostkeys
+volumes:
+  hostkeys:

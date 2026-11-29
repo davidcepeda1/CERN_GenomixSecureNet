@@ -1,0 +1,23 @@
+{
+  "accession": "SRR020192",
+  "source": "European Nucleotide Archive (ENA) / EMBL-EBI",
+  "url": "https://ftp.sra.ebi.ac.uk/vol1/fastq/SRR020/SRR020192/SRR020192.fastq.gz",
+  "ena_filereport_api": "https://www.ebi.ac.uk/ena/portal/api/filereport?accession=SRR020192&result=read_run&fields=fastq_ftp,fastq_md5,fastq_bytes,read_count,base_count&format=tsv",
+  "accessed_utc": "2026-11-29T02:52:40Z",
+  "tool": "curl 8.21.0",
+  "ena_read_count": 41892,
+  "ena_base_count": 8645461,
+  "gz": {
+    "name": "SRR020192.fastq.gz",
+    "bytes": 1777817,
+    "ena_bytes": 1777817,
+    "md5_ena": "4e17b14acdea2199a9dc3608cc4d2851",
+    "md5_local": "4e17b14acdea2199a9dc3608cc4d2851",
+    "sha256": "6a1f0a92f471791006ac091e2e2797164d76265872f6eba546d1238548ef9bfa"
+  },
+  "fastq": {
+    "name": "SRR020192.fastq",
+    "bytes": 17163856,
+    "sha256": "f53d1d41719b0ddcd593fd69764aecc6bb8758b9197d8bf3014cc7fefeeff1e5"
+  }
+}

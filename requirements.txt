@@ -1,0 +1,4 @@
+biopython==1.85
+psutil==7.0.0
+matplotlib==3.10.3
+pytest==8.4.1
