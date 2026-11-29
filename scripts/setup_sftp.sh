@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Start the test SFTP endpoint and pin its host key.
 # Creates (gitignored): docker/keys/id_ed25519{,.pub}, docker/keys/authorized_keys, docker/known_hosts
-set -euo pipefail
+set -Eeuo pipefail
+for cmd in docker ssh-keygen; do
+  command -v "$cmd" >/dev/null || { printf "error: missing dependency: %s\n" "$cmd" >&2; exit 3; }
+done
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DOCKER="$ROOT/docker"

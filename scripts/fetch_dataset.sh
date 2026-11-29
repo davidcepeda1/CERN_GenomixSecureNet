@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Download SRR020192 from ENA, verify against ENA's published MD5,
 # decompress, and record provenance in data/PROVENANCE.json.
-set -euo pipefail
+set -Eeuo pipefail
+for cmd in curl md5sum sha256sum gzip; do
+  command -v "$cmd" >/dev/null || { printf "error: missing dependency: %s\n" "$cmd" >&2; exit 3; }
+done
 
 ACC=SRR020192
 DATA_DIR="$(cd "$(dirname "$0")/.." && pwd)/data"

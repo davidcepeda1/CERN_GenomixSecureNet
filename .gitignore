@@ -10,3 +10,7 @@ docker/known_hosts
 __pycache__/
 *.pyc
 .pytest_cache/
+# local AI tooling (autoskills)
+.claude/
+.agents/
+skills-lock.json
