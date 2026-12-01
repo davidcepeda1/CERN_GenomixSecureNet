@@ -284,3 +284,53 @@ Se actualiza en cada merge. ✅ = cumplido con evidencia · 🟡 = parcial · �
 - [ ] Informe (4–6 páginas) y diapositivas (8–12) en el repositorio
 - [ ] Tag `v1.0` en `main`
 - [ ] Contenedor parado y puerto del firewall cerrado en ambos portátiles
+
+---
+
+## 12. Día de la defensa (jueves 3)
+
+La descarga del dataset y la construcción del contenedor necesitan internet: **todo se prepara antes**. El día de la defensa no debe depender de la Wi-Fi.
+
+### La noche anterior (o ≥ 1 h antes), en el portátil de la presentación
+
+```bash
+cd CERN_GenomixSecureNet
+git pull                                  # última versión
+source .venv/bin/activate
+./scripts/fetch_dataset.sh                # solo si data/ no tiene el dataset (necesita internet)
+sudo systemctl start docker               # el servicio Docker debe estar activo
+./scripts/setup_sftp.sh                   # servidor SFTP (la primera vez necesita internet)
+python -m pytest -q                       # debe dar "53 passed"
+DEMO_NOPAUSE=1 ./scripts/demo.sh          # ensayo: debe terminar en "✔ demo completa"
+```
+
+### En la presentación (2 minutos antes del turno)
+
+```bash
+cd CERN_GenomixSecureNet
+source .venv/bin/activate
+docker compose -f docker/docker-compose.yml start   # por si el portátil se reinició
+./scripts/demo.sh                                   # Enter tras explicar cada paso
+```
+
+Si algo falta (`.venv`, dataset o servidor SFTP), `demo.sh` lo avisa **al empezar** y dice qué ejecutar; no falla a mitad.
+
+### Reparto de la demo (≈ 3 min)
+
+| Paso de `demo.sh` | Explica | Qué decir en una frase |
+|---|---|---|
+| 1 · Análisis | Software | Lectura registro a registro; 41 892 lecturas = ENA y Biopython |
+| 2 · Compresión niveles 1 y 6 | Software | Nivel 6 reduce más pero tarda ~3,8×; el SHA-256 restaurado es idéntico |
+| 3 · Transferencia SFTP | TICs | Clave de host fijada; el hash se calcula **en el destino** y coincide |
+| 4 · Byte alterado | TICs | Un solo bit cambiado → discrepancia → código de salida 1 |
+| 5 · Servidor caído | TICs | Error controlado; **no** se registra como transferencia correcta |
+| Gráficos finales | Software | Resultados de 10 repeticiones; el handshake SSH domina la transferencia |
+
+### Para evitar sustos
+
+- [ ] Fuente de la terminal grande (Ctrl + `+`) y pantalla completa: los hashes deben leerse desde el fondo.
+- [ ] **Plan B:** grabación o capturas de cada paso de la demo, por si fallan el proyector o Docker.
+- [ ] Portátil con cargador (el ahorro de energía altera tiempos y puede suspender Docker).
+- [ ] Usar el portátil donde se ensayó. Si se cambia de equipo, repetir antes la preparación completa.
+- [ ] **Nunca** abrir `docker/keys/` en pantalla: contiene la clave privada.
+- [ ] Al terminar: `docker compose -f docker/docker-compose.yml stop`.
