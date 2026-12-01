@@ -2,7 +2,7 @@ services:
   sftp:
     build: .
     ports:
-      - "127.0.0.1:2222:22"   # loopback only
+      - "${SFTP_BIND:-127.0.0.1}:2222:22"   # loopback by default; LAN test: SFTP_BIND=<lan-ip>
     volumes:
       - ./keys/authorized_keys:/keys/authorized_keys:ro
       - hostkeys:/hostkeys

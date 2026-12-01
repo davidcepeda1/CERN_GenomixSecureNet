@@ -6,30 +6,15 @@ Exit codes: 0 ok, 1 operation failed (e.g. hash mismatch, transfer error),
 import argparse
 import gzip
 import json
+import re
 import sys
 from pathlib import Path
 
-from genomix import bench, compress, fastq, integrity
+from genomix import bench, compress, fastq, integrity, transfer
 
 OK, FAILED, USAGE, BAD_INPUT = 0, 1, 2, 3
 DATASET = bench.ROOT / "data" / "SRR020192.fastq"
-
-
-def cmd_bench(args):
-    import re
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", args.label):
-        raise ValueError(f"invalid label {args.label!r}")
-    run_dir, rows = bench.run(args.fastq, args.reps, tuple(args.levels), args.transfer, args.label)
-    failed = [r for r in rows if not r["ok"]]
-    print(f"{len(rows)} trials, {len(failed)} failed -> {run_dir}")
-    print("next: python -m genomix report")
-    return FAILED if failed else OK
-
-
-def cmd_report(args):
-    from genomix import report
-    print(json.dumps(report.build(args.runs, args.out, args.primary), indent=2))
-    return OK
+DEFAULT_LOG = bench.ROOT / "results" / "integrity.jsonl"
 
 
 def emit(result, out=None):
@@ -70,20 +55,44 @@ def cmd_verify(args):
     return OK
 
 
-def not_implemented(args):
-    print(f"error: '{args.command}' not implemented yet", file=sys.stderr)
-    return USAGE
+def _endpoint(args):
+    return transfer.Endpoint.from_env(
+        host=args.host, port=args.port, user=args.user, identity=args.identity,
+        known_hosts=args.known_hosts, remote_dir=args.remote_dir)
+
+
+def cmd_send(args):
+    try:
+        record = transfer.send(args.file, _endpoint(args), args.remote_name, args.log)
+    except transfer.TransferError as e:
+        print(f"error: transfer failed, NOT marked as successful: {e}", file=sys.stderr)
+        return FAILED
+    print(json.dumps(record, indent=2))
+    if not record["ok"]:
+        print("INTEGRITY MISMATCH: received file differs from sent file", file=sys.stderr)
+        return FAILED
+    return OK
+
+
+def cmd_bench(args):
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", args.label):
+        raise ValueError(f"invalid label {args.label!r}")
+    run_dir, rows = bench.run(args.fastq, args.reps, tuple(args.levels), args.transfer, args.label)
+    failed = [r for r in rows if not r["ok"]]
+    print(f"{len(rows)} trials, {len(failed)} failed -> {run_dir}")
+    print("next: python -m genomix report")
+    return FAILED if failed else OK
+
+
+def cmd_report(args):
+    from genomix import report  # matplotlib is only loaded when charts are needed
+    print(json.dumps(report.build(args.runs, args.out, args.primary), indent=2))
+    return OK
 
 
 def build_parser():
     p = argparse.ArgumentParser(prog="genomix", description=__doc__.splitlines()[0])
     sub = p.add_subparsers(dest="command", required=True)
-
-    v = sub.add_parser("verify", help="compare SHA-256 of two equivalent files")
-    v.add_argument("reference")
-    v.add_argument("candidate")
-    v.add_argument("--log", help="append result to this JSONL integrity log")
-    v.set_defaults(func=cmd_verify)
 
     a = sub.add_parser("analyze", help="validate a FASTQ file and compute quality metrics")
     a.add_argument("fastq")
@@ -103,10 +112,25 @@ def build_parser():
     r.add_argument("--force", action="store_true", help="overwrite an existing output file")
     r.set_defaults(func=cmd_restore)
 
-    for name, help_ in [
-        ("send", "upload a file over SFTP and verify it"),
-    ]:
-        sub.add_parser(name, help=help_).set_defaults(func=not_implemented)
+    v = sub.add_parser("verify", help="compare SHA-256 of two equivalent files")
+    v.add_argument("reference")
+    v.add_argument("candidate")
+    v.add_argument("--log", help="append result to this JSONL integrity log")
+    v.set_defaults(func=cmd_verify)
+
+    s = sub.add_parser("send", help="upload a file over SFTP and verify its SHA-256 on the destination",
+                       description="Settings: flag > GENOMIX_SFTP_<HOST|PORT|USER|IDENTITY|KNOWN_HOSTS|REMOTE_DIR>"
+                                   " environment variable > local test container (127.0.0.1:2222).")
+    s.add_argument("file")
+    s.add_argument("--host")
+    s.add_argument("--port", type=int)
+    s.add_argument("--user")
+    s.add_argument("--identity", help="private key file (never committed)")
+    s.add_argument("--known-hosts", help="file with the pinned host key")
+    s.add_argument("--remote-dir")
+    s.add_argument("--remote-name", help="default: <UTC timestamp>-<random>-<file name>")
+    s.add_argument("--log", default=str(DEFAULT_LOG), help="integrity log (default: %(default)s)")
+    s.set_defaults(func=cmd_send)
 
     b = sub.add_parser("bench", help="repeat every stage in fresh processes and write CSV measurements")
     b.add_argument("fastq", nargs="?", default=str(DATASET), help="default: %(default)s")

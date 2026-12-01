@@ -2,11 +2,11 @@
 data/*
 !data/PROVENANCE.json
 # secrets: never commit
-docker/keys/
+docker/keys
 docker/known_hosts
 .env
 # python
-.venv/
+.venv
 __pycache__/
 *.pyc
 .pytest_cache/
