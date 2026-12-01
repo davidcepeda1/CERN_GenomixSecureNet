@@ -10,13 +10,16 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DOCKER="$ROOT/docker"
 KEYS="$DOCKER/keys"
 PORT=2222
+HOST="${SFTP_BIND:-127.0.0.1}"   # LAN test: SFTP_BIND=<lan-ip> ./scripts/setup_sftp.sh
 
 mkdir -p "$KEYS"
 chmod 700 "$KEYS"
 if [[ ! -f "$KEYS/id_ed25519" ]]; then
   ssh-keygen -q -t ed25519 -N '' -C genomix-test-client -f "$KEYS/id_ed25519"
 fi
-cp "$KEYS/id_ed25519.pub" "$KEYS/authorized_keys"
+# Append (not overwrite): a LAN client's public key can be added to this file too.
+touch "$KEYS/authorized_keys"
+grep -qxF "$(cat "$KEYS/id_ed25519.pub")" "$KEYS/authorized_keys" || cat "$KEYS/id_ed25519.pub" >> "$KEYS/authorized_keys"
 
 docker compose -f "$DOCKER/docker-compose.yml" up -d --build
 
@@ -27,6 +30,6 @@ for _ in $(seq 20); do
 done
 [[ -n "${HOSTKEY:-}" ]] || { echo "error: could not read host key from container" >&2; exit 1; }
 
-echo "[127.0.0.1]:$PORT $(cut -d' ' -f1-2 <<<"$HOSTKEY")" > "$DOCKER/known_hosts"
+echo "[$HOST]:$PORT $(cut -d' ' -f1-2 <<<"$HOSTKEY")" > "$DOCKER/known_hosts"
 echo "host key fingerprint (pinned in docker/known_hosts):"
 ssh-keygen -lf "$DOCKER/known_hosts"
