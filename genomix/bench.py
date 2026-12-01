@@ -24,7 +24,10 @@ Stages and their throughput bytes:
 - compress  : gzip at level L                              -> FASTQ bytes (uncompressed side)
 - restore   : gunzip                                       -> FASTQ bytes (uncompressed side)
 - verify    : SHA-256 of original and restored, compare    -> 2 x FASTQ bytes
-- transfer  : SFTP upload + remote SHA-256 (network)       -> gzip bytes sent
+- ssh_handshake : one SSH connect + host-key check + auth, no data -> -
+                (fixed per-connection cost; `transfer` pays it twice)
+- transfer  : local SHA-256 + SFTP upload + remote SHA-256  -> gzip bytes sent
+                (the upload-only time is also in integrity.jsonl, "seconds")
 
 Inputs are read through the OS page cache (warm after the first trial);
 only disk_copy forces data to the device (fsync). Linux/WSL only (/proc).
@@ -73,6 +76,10 @@ def _do(stage, s):
         integrity.log({"op": "verify", "run_id": s["run_id"], "rep": s["rep"], "level": s["level"], **r},
                       s["log"])
         return 2 * size, 0, 2 * size, r["match"]
+    if stage == "ssh_handshake":
+        from genomix import transfer
+        transfer.handshake(transfer.Endpoint.from_env())
+        return 0, 0, None, True
     if stage == "transfer":
         from genomix import transfer  # only needed (and only available) with SFTP set up
         r = transfer.send(s["gz"], transfer.Endpoint.from_env(), log_path=s["log"])
@@ -90,7 +97,7 @@ def _peak_rss_mb():
 def _child(spec):
     # Import before starting the clock: module loading is not part of any stage.
     import genomix.compress, genomix.fastq, genomix.integrity  # noqa: E401,F401
-    if spec["stage"] == "transfer":
+    if spec["stage"] in ("ssh_handshake", "transfer"):
         try:
             import genomix.transfer  # noqa: F401
         except ImportError:
@@ -228,6 +235,7 @@ def run(fastq_path, reps=5, levels=(1, 6), transfer_level=None, label="local",
                 measure(rep, "restore", level, **files)
                 measure(rep, "verify", level, **files)
                 if level == transfer_level:
+                    measure(rep, "ssh_handshake")
                     measure(rep, "transfer", level, **files)
     return run_dir, rows
 

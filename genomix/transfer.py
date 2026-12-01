@@ -83,6 +83,15 @@ def upload(local, remote_path, ep):
          stdin=f'put "{local}" "{remote_path}"\n')
 
 
+def handshake(ep):
+    """Open and close one SSH session (key exchange, host-key check, auth), no data.
+
+    Measures the fixed per-connection cost that `send` pays twice
+    (once for sftp, once for the remote sha256sum).
+    """
+    _run(["ssh", *ep.ssh_options(), "-p", str(ep.port), ep.target(), "true"])
+
+
 def remote_sha256(remote_path, ep):
     out = _run(["ssh", *ep.ssh_options(), "-p", str(ep.port), ep.target(),
                 f"sha256sum -- {shlex.quote(remote_path)}"])

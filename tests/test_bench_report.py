@@ -54,9 +54,10 @@ def test_failed_transfer_is_recorded_not_hidden(tmp_path, monkeypatch):
     _, rows = bench.run(SYNTHETIC, reps=1, levels=(6,), transfer_level=6, label="t",
                         out_root=tmp_path / "runs", workdir=tmp_path / "w",
                         log=tmp_path / "log.jsonl", progress=lambda *_: None)
-    [t] = [r for r in rows if r["stage"] == "transfer"]
-    assert t["ok"] is False and t["error"]
-    assert all(r["ok"] for r in rows if r["stage"] != "transfer")  # other stages unaffected
+    network = [r for r in rows if r["stage"] in ("ssh_handshake", "transfer")]
+    assert [r["stage"] for r in network] == ["ssh_handshake", "transfer"]
+    assert all(r["ok"] is False and r["error"] for r in network)
+    assert all(r["ok"] for r in rows if r not in network)  # other stages unaffected
 
 
 # PV09: results are rebuilt from the measurement files, byte for byte

@@ -20,7 +20,7 @@ matplotlib.use("Agg")  # headless, deterministic
 import matplotlib.pyplot as plt  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-STAGE_ORDER = ["baseline", "disk_copy", "analyze", "compress", "restore", "verify", "transfer"]
+STAGE_ORDER = ["baseline", "disk_copy", "analyze", "compress", "restore", "verify", "ssh_handshake", "transfer"]
 SERIES = ["#257de0", "#f47230"]  # categorical slots 1-2, validated (CVD dE 26.6); values labeled on bars
 INK, INK_2, GRID = "#1f1f1f", "#5c5c5c", "#e6e6e6"
 SUMMARY_FIELDS = ["label", "stage", "level", "n", "n_ok", "seconds_mean", "seconds_sd", "seconds_min",
