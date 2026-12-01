@@ -59,9 +59,14 @@ ssh -i docker/keys/id_ed25519 -p 2222 -o StrictHostKeyChecking=yes \
 |---|---|
 | `SRR020192.fastq.gz` | 1 777 817 bytes, MD5 `4e17b14acdea2199a9dc3608cc4d2851` (= ENA) |
 | `SRR020192.fastq` | 17 163 856 bytes, SHA-256 `f53d1d41719b0ddcd593fd69764aecc6bb8758b9197d8bf3014cc7fefeeff1e5` |
-| Referencia ENA | 41 892 lecturas, 8 645 461 bases |
+| Lecturas | 41 892 (= ENA `read_count` = tutorial de Biopython = nuestro parser) |
+| Bases en el FASTQ | 7 791 533 (nuestro parser = Biopython = `awk`) |
+| Métricas (`genomix analyze`) | longitud 40–280 (media 185,99), GC 48,69 %, Phred medio 35,90, 12 684 bases `N` (todas con Q0) |
 
-> El tutorial de Biopython dice "≈19 MB descomprimido"; el valor real medido es 17,16 MB. Se documenta así (Context.md §3 pide registrar lo realmente obtenido).
+> **Discrepancias documentadas** (Context.md §3 pide registrar lo realmente obtenido):
+> - El tutorial de Biopython dice "≈19 MB descomprimido"; el valor real es 17,16 MB.
+> - ENA publica `base_count` = 8 645 461, pero el FASTQ contiene 7 791 533 bases (comprobado con tres herramientas independientes). Hipótesis: el run es 454 GS FLX y los encabezados terminan en `/2`, así que el FASTQ guarda solo la lectura biológica de cada *spot*, mientras que `base_count` describe el run SRA original. Se presenta como hipótesis, no como hecho.
+> - Nuestro gzip nivel 6 (1 751 931 B) es más pequeño que el `.gz` de ENA (1 777 817 B). **No** se atribuye la diferencia al nivel: herramientas y metadatos distintos (Context.md §5).
 
 ---
 
@@ -200,7 +205,7 @@ Probar y anotar el resultado de:
 
 | # | Tarea | Requisitos | Hecho cuando |
 |---|---|---|---|
-| S1 | `genomix/fastq.py`: parser progresivo (4 líneas por registro, sin cargar todo en memoria) y métricas | RF01, RF02 | PV01: 41 892 lecturas y 8 645 461 bases; PV02: el sintético da 2 lecturas, 8 bases, 75 % GC, Phred 20; PV03 y PV04 dan error explícito |
+| S1 | `genomix/fastq.py`: parser progresivo (4 líneas por registro, sin cargar todo en memoria) y métricas | RF01, RF02 | PV01: 41 892 lecturas y 7 791 533 bases, igual que Biopython; PV02: el sintético da 2 lecturas, 8 bases, 75 % GC, Phred 20; PV03 y PV04 dan error explícito |
 | S2 | `genomix/compress.py`: gzip nivel configurable y restauración | RF03 | PV05: niveles 1 y 6 restauran el FASTQ con SHA-256 idéntico; `gzip -t` acepta los archivos |
 | S3 | Comandos `analyze`, `compress`, `restore` de la CLI | RF07 | Funcionan sin editar código; nunca sobrescriben el archivo fuente |
 | S4 | `genomix/bench.py`: N repeticiones, `time.perf_counter`, memoria, MB/s → CSV | RF06 | CSV con cada ensayo individual y su entorno |
@@ -253,15 +258,15 @@ Se actualiza en cada merge. ✅ = cumplido con evidencia · 🟡 = parcial · �
 
 | Req. | Descripción | Evidencia | Estado |
 |---|---|---|---|
-| RF01 | Ingesta y validación FASTQ progresiva | `fastq.py`, PV03/PV04 | ⬜ |
-| RF02 | Métricas de contenido y calidad | `fastq.py`, PV01/PV02 | ⬜ |
-| RF03 | gzip niveles 1 y 6 + restauración | `compress.py`, PV05 | ⬜ |
+| RF01 | Ingesta y validación FASTQ progresiva | `fastq.py`, `test_fastq.py` (PV03/PV04 + 6 casos malformados, ruta/directorio/vacío) | ✅ |
+| RF02 | Métricas de contenido y calidad | `fastq.py` (políticas en el docstring), PV01/PV02 | ✅ |
+| RF03 | gzip niveles 1 y 6 + restauración | `compress.py`, `test_compress.py` (PV05, `gzip -t`, no sobrescribe) | ✅ |
 | RF04 | SHA-256 + registro de integridad | `integrity.py`, `test_integrity.py` | 🟡 (falta el flujo completo) |
 | RF05 | SFTP real con verificación de host | `docker/`, `setup_sftp.sh`, prueba manual | 🟡 (falta `transfer.py`) |
-| RF06 | Mediciones separadas, 3+ ensayos | `bench.py`, `results/*.csv` | ⬜ |
+| RF06 | Mediciones separadas, 3+ ensayos | `bench.py` (cada ensayo en proceso nuevo; tiempo, CPU, pico RSS, MB/s), `results/runs/*/` | 🟡 (falta la medición con transferencia tras el merge) |
 | RF07 | CLI reproducible, códigos de salida | `cli.py`, README | 🟡 |
-| RF08 | Tablas, gráficos, pruebas automáticas | `report.py`, `tests/` | ⬜ |
-| PV01–PV09 | Ver Context.md §6 | `tests/` | PV07 ✅, resto ⬜ |
+| RF08 | Tablas, gráficos, pruebas automáticas | `report.py` → `summary.md/csv` + 2 gráficos; `tests/` | ✅ |
+| PV01–PV09 | Ver Context.md §6 | `tests/` | PV01–PV05, PV07, PV09 ✅ en `feat/pipeline`; PV06, PV08 ✅ en `feat/network` |
 | E1 | Repositorio, README en inglés, dependencias, tag final | — | 🟡 |
 | E2 | Referencia al dataset y su procedencia | `fetch_dataset.sh`, `PROVENANCE.json` | ✅ |
 | E3–E6 | Pipeline, SFTP, pruebas, mediciones | — | ⬜ |
