@@ -140,6 +140,13 @@ def _cmd(*args):
     return text.splitlines()[0] if p.returncode == 0 and text else None
 
 
+def _rel(path):
+    """Paths inside the project are stored relative to it: logs and results are
+    published, and must not leak the local user name or home directory."""
+    p = Path(path).resolve()
+    return p.relative_to(ROOT) if p.is_relative_to(ROOT) else p
+
+
 def environment(label, fastq_path):
     import zlib
 
@@ -163,7 +170,7 @@ def environment(label, fastq_path):
         "zlib": zlib.ZLIB_RUNTIME_VERSION,
         "openssh": _cmd("ssh", "-V"),
         "git_commit": f"{commit}{'-dirty' if dirty else ''}" if commit else None,
-        "input": {"path": str(fastq_path), "bytes": Path(fastq_path).stat().st_size},
+        "input": {"path": str(fastq_path), "bytes": (ROOT / fastq_path).stat().st_size},
         "instruments": {
             "wall_time": "time.perf_counter (monotonic), operation only",
             "cpu_time": "time.process_time (user+sys) of the trial process",
@@ -182,14 +189,14 @@ def run(fastq_path, reps=5, levels=(1, 6), transfer_level=None, label="local",
         raise ValueError("reps must be >= 1")
     if transfer_level is not None and transfer_level not in levels:
         raise ValueError("transfer level must be one of the compressed levels")
-    fastq_path = Path(fastq_path).resolve()
-    if not fastq_path.is_file():
+    fastq_path = _rel(fastq_path)
+    if not (ROOT / fastq_path).is_file():
         raise FileNotFoundError(2, "No such file", str(fastq_path))
     run_id = f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{label}"
     run_dir = Path(out_root) / run_id
     run_dir.mkdir(parents=True)
-    workdir = Path(workdir)
-    workdir.mkdir(parents=True, exist_ok=True)
+    workdir, log = _rel(workdir), _rel(log)
+    (ROOT / workdir).mkdir(parents=True, exist_ok=True)
     (run_dir / "environment.json").write_text(json.dumps(environment(label, fastq_path), indent=2) + "\n")
 
     base = {"fastq": str(fastq_path), "run_id": run_id, "log": str(log),
