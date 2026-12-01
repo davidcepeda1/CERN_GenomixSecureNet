@@ -70,6 +70,8 @@ python -m genomix verify data/SRR020192.fastq data/SRR020192.fastq.l6.restored -
 python -m genomix send data/SRR020192.fastq.l6.gz
 ```
 
+**Guided demo.** `./scripts/demo.sh` runs all of the above step by step (press Enter between steps), then two deliberate failures — one flipped byte and a refused connection — and opens the charts. It writes only to a temporary directory; `data/` and `results/` are not modified. `DEMO_NOPAUSE=1 ./scripts/demo.sh` runs it without pauses.
+
 **Exit codes** (every command): `0` success · `1` operation failed (hash mismatch, transfer failure, refusing to overwrite) · `2` usage error · `3` invalid input (missing, unreadable, malformed or empty file).
 
 ### Metric definitions
