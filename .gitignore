@@ -14,3 +14,6 @@ __pycache__/
 .claude/
 .agents/
 skills-lock.json
+.impeccable/
+DESIGN.md
+PRODUCT.md

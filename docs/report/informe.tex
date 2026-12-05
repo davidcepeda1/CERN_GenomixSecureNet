@@ -1,0 +1,357 @@
+% ============================================================
+% Genomix SecureNet — Informe técnico final
+% PREP CERN 2026 — ESPE
+% Formato APA 7.ª edición — clase apa7 con natbib
+% Overleaf: subir ESPE.png, referencias.bib, results/figures/*.png y docs/report/figures/*.png
+% ============================================================
+
+\documentclass[stu, 12pt, letterpaper, donotrepeattitle, floatsintext, natbib]{apa7}
+
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{amsmath}
+
+\hypersetup{colorlinks=false, pdfborder={0 0 0}}
+\selectlanguage{spanish}
+\newcommand{\myparagraph}[1]{\paragraph{#1}\mbox{}\\}
+% En Overleaf las imágenes van junto al .tex; en el repositorio, en results/figures/
+\graphicspath{{./}{figures/}{../../results/figures/}}
+
+% ── Portada ───────────────────────────────────────────────────
+\thispagestyle{empty}
+\title{
+    \includegraphics[width=0.75\linewidth]{ESPE.png}\\[1cm]
+    {\Large Genomix SecureNet: procesamiento, compresión y transferencia segura de datos genómicos con verificación de integridad}
+}
+\author{Dennis Samael Paucar Paucar y David Gustavo Cepeda Salguero}
+\authorsaffiliations{Universidad de las Fuerzas Armadas ESPE}
+\course{PREP CERN 2026 — Programa de Preparación para Oportunidades CERN}
+\professor{} % sin docente en la portada
+\duedate{diciembre de 2026}
+
+% ============================================================
+\begin{document}
+\maketitle
+
+\pagenumbering{roman}
+\renewcommand\contentsname{{\large Índice}}
+\setcounter{tocdepth}{2}
+\tableofcontents
+\newpage
+\renewcommand{\listfigurename}{{\large Índice de figuras}}
+\listoffigures
+\renewcommand{\listtablename}{{\large Índice de tablas}}
+\listoftables
+\newpage
+\pagenumbering{arabic}
+
+% ============================================================
+\section{\large Problema y objetivo}
+% ============================================================
+
+Los datos de secuenciación se producen en un lugar y se analizan en otro. Cada copia, compresión o envío es una oportunidad para que el archivo cambie sin que nadie lo note: una transferencia interrumpida, un error de disco o un servidor suplantado. Además, el formato FASTQ es texto voluminoso, por lo que comprimirlo antes de enviarlo es habitual, pero cada nivel de compresión cambia el equilibrio entre tamaño y tiempo de cómputo.
+
+El \textbf{objetivo} del proyecto es construir una herramienta de línea de comandos, reproducible y medible, que:
+
+\begin{enumerate}
+  \item valide un archivo FASTQ público y calcule sus métricas básicas;
+  \item lo comprima con gzip en los niveles 1 y 6 y lo restaure sin pérdidas;
+  \item lo transfiera por SFTP sobre SSH con verificación de la clave del servidor;
+  \item demuestre la integridad con SHA-256 en cada paso, incluido el destino; y
+  \item mida por separado el costo de cada etapa, con repeticiones y entorno declarado.
+\end{enumerate}
+
+El alcance es académico: el dato es público y la evaluación de seguridad se limita a un laboratorio con dos extremos controlados. Quedan fuera la seguridad clínica, la normativa sanitaria y la alta disponibilidad.
+
+\myparagraph{Equipo y organización}
+% TODO: ajustar a lo que realmente hizo cada integrante
+El equipo se conformó con dos integrantes, que se repartieron el trabajo según su formación. El integrante de Software desarrolló el \textit{pipeline} de datos (validación, métricas, compresión, integridad, mediciones y reportes) y el de TICs se encargó de la red, la seguridad y la infraestructura (servidor SFTP, modelo de seguridad, pruebas en red y documentación del entorno). El historial del repositorio refleja ese reparto.
+
+% ============================================================
+\section{\large Justificación y alineación con CERN}
+% ============================================================
+
+CERN distribuye y almacena datos científicos a muy gran escala. La \textit{Worldwide LHC Computing Grid} (WLCG) integra centros de cómputo de todo el mundo para almacenar, distribuir y analizar los datos del LHC \citep{cern_wlcg}, y el sistema de almacenamiento EOS se diseñó para las exigencias de sus experimentos \citep{cern_storage}. En ese entorno son prácticas centrales el \textbf{transporte fiable}, la \textbf{verificación de integridad mediante sumas de comprobación}, el \textbf{procesamiento reproducible} y la \textbf{medición del uso de recursos}.
+
+Este proyecto aplica esas mismas prácticas a un archivo biológico pequeño. La relación es \textbf{metodológica}: la herramienta no es utilizada por CERN, no forma parte de WLCG ni de EOS y no constituye una colaboración oficial con dicha organización.
+
+% ============================================================
+\section{\large Descripción de la solución}
+% ============================================================
+
+\subsection{Datos de entrada y procedencia}
+
+Se usa la corrida pública \textbf{SRR020192} (Roche 454 GS FLX, lecturas simples) del \textit{European Nucleotide Archive} (ENA), la misma que emplea el tutorial de Biopython \citep{biopython_tutorial, leinonen2011sra}. El script \texttt{fetch\_dataset.sh} consulta la API de reportes de ENA \citep{ena_filereport}, descarga el archivo, \textbf{se detiene si el MD5 no coincide} con el publicado, lo descomprime, deja ambas copias en solo lectura y registra en \texttt{data/PROVENANCE.json} la URL, la fecha de acceso, los tamaños y los hashes. Los datos no se versionan: se vuelven a descargar desde la fuente oficial.
+
+\begin{table}[H]
+\caption{Procedencia del conjunto de datos SRR020192}
+\label{tab:dataset}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Atributo} & \textbf{Valor} \\
+\midrule
+Archivo comprimido & 1\,777\,817 bytes; MD5 \texttt{4e17b14a\ldots2851} (coincide con ENA) \\
+Archivo FASTQ & 17\,163\,856 bytes; SHA-256 \texttt{f53d1d41\ldots ff1e5} \\
+Lecturas & 41\,892 (coincide con ENA y con el tutorial de Biopython) \\
+Bases & 7\,791\,533 (ENA informa 8\,645\,461; ver Sección~\ref{sec:limitaciones}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Arquitectura}
+
+La Figura~\ref{fig:arquitectura} resume el flujo. Cada flecha que mueve o transforma el archivo termina en una comparación de hashes que queda registrada en un archivo de solo-añadir (\texttt{results/integrity.jsonl}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{arquitectura.png}
+\caption{Flujo de Genomix SecureNet: cada transformación termina en una verificación SHA-256 registrada}
+\label{fig:arquitectura}
+\end{figure}
+
+\subsection{Módulos}
+
+\begin{table}[H]
+\caption{Módulos del paquete \texttt{genomix} y responsabilidad de cada uno}
+\label{tab:modulos}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Módulo} & \textbf{Responsabilidad} \\
+\midrule
+\texttt{fastq} & Lectura progresiva registro a registro (memoria constante). Valida la estructura de 4 líneas, el alfabeto IUPAC y la codificación Phred+33 \citep{cock2010fastq}; ante un error informa el número de línea y no devuelve métricas. Calcula lecturas, bases, longitudes, GC\,\% y Phred medio. \\
+\texttt{compress} & gzip en niveles 1--9 \citep{rfc1952} con \texttt{mtime=0} para que la salida sea reproducible; nunca sobrescribe sin \texttt{-{}-force}; un gzip corrupto o truncado no deja salida a medias. \\
+\texttt{integrity} & SHA-256 por bloques de 1~MiB \citep{fips180_4}, comparación y registro en JSONL. \\
+\texttt{transfer} & Subida con el cliente OpenSSH \texttt{sftp} \citep{openssh_sftp} y cálculo de \texttt{sha256sum} en el destino. \\
+\texttt{bench} & Cada etapa se mide en un \textbf{proceso nuevo}: tiempo de pared, tiempo de CPU y memoria pico (RSS). \\
+\texttt{report} & Tablas (CSV y Markdown) y gráficos generados de forma determinista a partir de los CSV. \\
+\texttt{cli} & Comandos \texttt{analyze}, \texttt{compress}, \texttt{restore}, \texttt{verify}, \texttt{send}, \texttt{bench} y \texttt{report}, con códigos de salida documentados (0 correcto, 1 fallo, 2 uso, 3 entrada inválida). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Las métricas siguen definiciones explícitas. El contenido GC excluye del denominador las bases ambiguas, que se informan por separado, y la calidad se decodifica como $Q = \text{ord}(c) - 33$:
+\[
+  \text{GC}\,\% = 100\cdot\frac{G + C}{A + C + G + T}
+  \qquad
+  \overline{Q} = \frac{1}{N}\sum_{i=1}^{N} \bigl(\text{ord}(c_i) - 33\bigr)
+\]
+
+\subsection{Transferencia segura}
+
+El destino es un contenedor Docker con OpenSSH que solo acepta autenticación por clave pública, prohíbe el acceso de \textit{root} y escucha por defecto únicamente en \texttt{127.0.0.1}. El cliente se ejecuta con \texttt{BatchMode=yes}, \texttt{StrictHostKeyChecking=yes}, un archivo \texttt{known\_hosts} propio del proyecto e \texttt{IdentitiesOnly=yes}. La clave del servidor se fija \textbf{sin confiar en la primera conexión} (TOFU): se lee por un canal de confianza (\texttt{docker compose exec}) y, en una red local, su huella se compara fuera de banda. SSH aporta cifrado autenticado y autenticación de ambos extremos \citep{rfc4251, rfc4253}; SHA-256 demuestra, de extremo a extremo, que lo escrito en el disco del destino es lo que salió del origen. Una transferencia solo se marca como correcta si la subida termina \textbf{y} los dos hashes coinciden. El modelo de amenazas completo está en \texttt{docs/SECURITY.md}.
+La Figura~\ref{fig:cap_transfer} muestra una transferencia real: el hash calculado en el destino coincide con el enviado.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{captura_transferencia.png}
+\caption{Transferencia SFTP de SRR020192 (nivel 6) con verificación SHA-256 en el destino (salida real)}
+\label{fig:cap_transfer}
+\end{figure}
+
+% ============================================================
+\section{\large Tecnologías y herramientas}
+% ============================================================
+
+\begin{table}[H]
+\caption{Tecnologías utilizadas}
+\label{tab:tecnologias}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Herramienta} & \textbf{Uso} \\
+\midrule
+Python 3 (biblioteca estándar) & \texttt{gzip}, \texttt{hashlib}, \texttt{time}, \texttt{subprocess} \citep{python_docs} \\
+Biopython 1.85 & Validación cruzada del conteo de lecturas y bases \citep{cock2009biopython} \\
+matplotlib 3.10, psutil 7.0 & Gráficos y datos del entorno \\
+pytest 8.4 & Pruebas automatizadas \\
+OpenSSH (\texttt{sftp}, \texttt{ssh}) & Transporte cifrado y autenticado \\
+Docker (Alpine 3.20) & Servidor SFTP reproducible \\
+Bash & Descarga verificada, preparación del servidor y demostración \\
+Git y GitHub & Control de versiones con ramas por área y \textit{merge} a \texttt{dev} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% TODO: mantener o eliminar según la política del curso
+Durante el desarrollo se utilizó un asistente de programación basado en IA (Claude Code) para redactar y revisar código y documentación. Todas las decisiones, pruebas y resultados fueron verificados por el equipo y se pueden reproducir desde el repositorio.
+
+% ============================================================
+\section{\large Pruebas y metodología de medición}
+% ============================================================
+
+\subsection{Pruebas automatizadas}
+
+La suite contiene 53 pruebas (\texttt{python -m pytest}), entre ellas las nueve pruebas de verificación exigidas (Tabla~\ref{tab:pruebas}). Las pruebas que requieren el conjunto de datos o el servidor SFTP se omiten con un mensaje si estos no están disponibles.
+
+\begin{table}[H]
+\caption{Pruebas de verificación PV01--PV09 (todas aprobadas)}
+\label{tab:pruebas}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Prueba} & \textbf{Qué verifica} \\
+\midrule
+PV01 & SRR020192: 41\,892 lecturas y 7\,791\,533 bases; coincide con Biopython \\
+PV02 & Archivo sintético calculable a mano: 2 lecturas, 8 bases, GC 75\,\%, Phred medio 20 \\
+PV03, PV04 & Registro incompleto y longitudes distintas: error con número de línea, sin métricas \\
+PV05 & Niveles 1 y 6 restauran contenido idéntico byte a byte; \texttt{gzip -t} acepta los archivos \\
+PV06 & Sesión SFTP real; el hash calculado en el destino es igual al enviado \\
+PV07 & Un byte alterado o un hash remoto distinto se informan como fallo \\
+PV08 & Conexión rechazada: error controlado, código de salida 1, registrado como no correcto \\
+PV09 & Borrar y regenerar tablas y gráficos produce archivos idénticos byte a byte \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{captura_pruebas.png}
+\caption{Ejecución de la suite completa y de las pruebas de transferencia con el servidor SFTP activo (salida real)}
+\label{fig:cap_pruebas}
+\end{figure}
+
+También se prueba que una clave de servidor falsificada sea rechazada y que los nombres remotos peligrosos (\texttt{../escape}, \texttt{x;rm -rf \textasciitilde}) no se acepten.
+
+La Figura~\ref{fig:cap_fallos} muestra la demostración de los dos fallos provocados (\texttt{scripts/demo.sh}): un byte alterado se detecta y una conexión rechazada termina con código de salida 1. Ambos quedan registrados como \texttt{FAIL}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{captura_fallos.png}
+\caption{Fallos provocados durante la demostración: integridad rota y servidor inaccesible (salida real)}
+\label{fig:cap_fallos}
+\end{figure}
+
+\subsection{Metodología de medición}
+
+Cada etapa se ejecuta en un proceso de Python nuevo, para que su memoria pico sea solo suya y no herede cachés de la anterior. Los módulos se importan antes de iniciar el reloj. Los instrumentos son: tiempo de pared con \texttt{time.perf\_counter}, tiempo de CPU con \texttt{time.process\_time}, utilización de CPU como su cociente, y memoria pico (VmHWM de \texttt{/proc/self/status}). Las unidades son MB $= 10^6$ bytes.
+
+Se ejecutaron \textbf{2 corridas de 5 repeticiones} (10 en total, por encima del mínimo de 3) en un portátil AMD Ryzen 7 4800H (16 hilos, 11.9 GB de RAM, Linux, Python 3.14.6, zlib-ng 1.3.1, OpenSSH 10.4p1). La transferencia se hizo por \textit{loopback} hacia el contenedor local. Las etapas se intercalan dentro de cada repetición para que cualquier deriva del sistema afecte a todas por igual, y el entorno completo y el \textit{commit} de Git quedan registrados junto a cada corrida.
+
+% ============================================================
+\section{\large Resultados}
+% ============================================================
+
+\subsection{Métricas del archivo}
+
+SRR020192 contiene 41\,892 lecturas y 7\,791\,533 bases. Las longitudes van de 40 a 280 (media 186.0), el GC es 48.69\,\%, el Phred medio 35.90 y hay 12\,684 bases ambiguas (N). La codificación es Phred+33.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{captura_analisis.png}
+\caption{Análisis de SRR020192 y verificación de la compresión de nivel 6 con \texttt{scripts/demo.sh} (salida real)}
+\label{fig:cap_analisis}
+\end{figure}
+
+\subsection{Compresión}
+
+\begin{table}[H]
+\caption{Compresión gzip de SRR020192 (17\,163\,856 bytes; 10 repeticiones, media $\pm$ desviación estándar)}
+\label{tab:compresion}
+\begin{tabularx}{\linewidth}{@{}cXccc@{}}
+\toprule
+\textbf{Nivel} & \textbf{Tamaño (bytes)} & \textbf{Reducción} & \textbf{Comprimir (s)} & \textbf{Restaurar (s)} \\
+\midrule
+1 & 2\,999\,544 & 82.52\,\% & $0.0361 \pm 0.0008$ & $0.0388 \pm 0.0012$ \\
+6 & 1\,751\,931 & 89.79\,\% & $0.1374 \pm 0.0041$ & $0.0355 \pm 0.0023$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+En las 20 restauraciones, el SHA-256 del archivo restaurado fue idéntico al original.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{compression.png}
+\caption{Tamaño de salida y tiempos de compresión y restauración por nivel (puntos: repeticiones individuales)}
+\label{fig:compresion}
+\end{figure}
+
+\subsection{Todas las etapas}
+
+\begin{table}[H]
+\caption{Costo medido por etapa (media $\pm$ desviación estándar)}
+\label{tab:etapas}
+\begin{tabularx}{\linewidth}{@{}Xcccc@{}}
+\toprule
+\textbf{Etapa} & \textbf{n} & \textbf{Tiempo (s)} & \textbf{MB/s} & \textbf{CPU} \\
+\midrule
+Línea base (sin trabajo) & 10 & $0.0000$ & -- & -- \\
+Copia a disco con \texttt{fsync} & 10 & $0.0353 \pm 0.0047$ & 492.4 & 0.36 \\
+Análisis FASTQ & 10 & $0.2883 \pm 0.0039$ & 59.6 & 1.00 \\
+Comprimir L1 / L6 & 10 & $0.0361$ / $0.1374$ & 475.2 / 125.0 & 0.99 \\
+Restaurar L1 / L6 & 10 & $0.0388$ / $0.0355$ & 442.6 / 484.9 & 0.66 \\
+Verificar SHA-256 (2 archivos) & 10 & $0.0235$ & $\approx$\,1460 & 0.99 \\
+\textit{Handshake} SSH (sin datos) & 5 & $0.1558 \pm 0.0109$ & -- & 0.01 \\
+Transferencia L6 (hash + subida + hash remoto) & 10 & $0.3924 \pm 0.0240$ & 4.5 & 0.01 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+La memoria pico del análisis (21.3~MB) es prácticamente la de la línea base (21.1~MB, el intérprete vacío), lo que confirma que la lectura progresiva usa memoria constante. Las 10 transferencias terminaron con hashes coincidentes.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{throughput.png}
+\caption{Rendimiento por etapa en MB/s (escala logarítmica; puntos: repeticiones individuales)}
+\label{fig:throughput}
+\end{figure}
+
+% ============================================================
+\section{\large Análisis de resultados}
+% ============================================================
+
+\myparagraph{El nivel 6 comprime más, pero tarda 3.8 veces más}
+Pasar del nivel 1 al 6 reduce el archivo un 41.6\,\% adicional (de 3.00 a 1.75~MB), pero multiplica por 3.8 el tiempo de compresión. La restauración cuesta lo mismo en ambos niveles ($\approx 0.036$~s), porque descomprimir deflate no depende del esfuerzo que se invirtió al comprimir \citep{rfc1952}.
+
+\myparagraph{¿Cuándo conviene el nivel 6?}
+Si el tiempo total es $t = t_{\text{comprimir}} + \text{tamaño}/B$ para un enlace de ancho de banda $B$, el nivel 6 añade $0.1374 - 0.0361 = 0.101$~s de cómputo y ahorra $1.248$~MB de envío. Ambos niveles empatan cuando
+\[
+  B^{*} = \frac{1.248~\text{MB}}{0.101~\text{s}} \approx 12.3~\text{MB/s} \approx 98~\text{Mbit/s}.
+\]
+En enlaces más lentos que unos 100~Mbit/s conviene el nivel 6; en enlaces más rápidos, el nivel 1. Es una estimación a partir de los datos medidos: no incluye el \textit{handshake}, que es igual para ambos niveles, y la restauración tiene un costo similar.
+
+\myparagraph{La transferencia está dominada por la latencia, no por el ancho de banda}
+Cada envío abre dos sesiones SSH: una para la subida y otra para calcular el hash en el destino. Con $0.156$~s por sesión, el establecimiento de conexión explica cerca del 79\,\% de los 0.392~s de la transferencia completa. Por eso el rendimiento aparente (4.5~MB/s) no mide la red: en un archivo de 1.75~MB pesa más el costo fijo de abrir la conexión. La utilización de CPU es de 0.01 porque el trabajo lo hacen los procesos \texttt{ssh} y \texttt{sftp}, no Python.
+
+\myparagraph{El análisis es la etapa más costosa}
+El análisis usa la CPU al 100\,\% (59.6~MB/s), mientras que la verificación SHA-256 procesa unos 1460~MB/s. La verificación de integridad apenas añade costo: verificar ambos archivos tarda 0.024~s, menos que copiarlos a disco.
+
+\subsection{Limitaciones}
+\label{sec:limitaciones}
+
+\begin{itemize}
+  \item \textbf{Red simulada.} La transferencia es por \textit{loopback} en la misma máquina: mide el costo de SSH/SFTP, no una red real ni un enlace institucional.
+  \item \textbf{Archivo pequeño y caché caliente.} Con 17~MB, las diferencias son de milisegundos. Las lecturas pasan por la caché del sistema operativo (solo la copia a disco fuerza \texttt{fsync}) y la primera repetición de algunas etapas es más lenta por el calentamiento.
+  \item \textbf{Discrepancia de bases.} ENA informa 8\,645\,461 bases, pero el FASTQ contiene 7\,791\,533 (resultado idéntico con nuestro analizador, Biopython y \texttt{awk}). Nuestra hipótesis, no verificada, es que ENA cuenta la corrida 454 original, mientras que el FASTQ conserva solo la lectura biológica de cada \textit{spot}.
+  \item \textbf{Seguridad de laboratorio.} El registro de integridad no está firmado, la clave del cliente no tiene frase de paso (necesario para el modo no interactivo) y el destino permite una \textit{shell} para calcular \texttt{sha256sum}. En producción se usaría \texttt{ssh-agent}, una clave restringida con \texttt{command=} y registros firmados.
+  \item \textbf{Plataforma.} La medición de memoria lee \texttt{/proc}, así que solo funciona en Linux o WSL.
+\end{itemize}
+
+% ============================================================
+\section{\large Conclusiones}
+% ============================================================
+
+\begin{itemize}
+  \item La herramienta procesa, comprime, restaura y transfiere SRR020192 \textbf{sin pérdida de integridad}: 20 de 20 restauraciones y 10 de 10 transferencias tuvieron hashes coincidentes, y las alteraciones provocadas a propósito se detectaron siempre.
+  \item La seguridad del transporte \textbf{no depende de la confianza ciega}: el servidor se autentica con una clave fijada de antemano, una clave falsificada se rechaza y los fallos de red nunca se registran como éxito.
+  \item La compresión gzip reduce el archivo entre un 82.5 y un 89.8\,\%. La elección del nivel depende del enlace: el punto de equilibrio medido es de unos 100~Mbit/s.
+  \item Para archivos pequeños, el costo dominante de la transferencia es el establecimiento de la conexión SSH. Reutilizar una sola sesión (por ejemplo con \texttt{ControlMaster}) es la mejora con mayor impacto.
+  \item Todo el trabajo es \textbf{reproducible}: el dato se descarga y verifica desde ENA, cada resultado registra su entorno y su \textit{commit}, y las tablas y gráficos se regeneran byte a byte desde los CSV.
+\end{itemize}
+
+Como trabajo futuro se propone medir en una red local real entre dos equipos, repetir la medición con un archivo de mayor tamaño (identificado como repetición técnica de la misma muestra) y firmar las entradas del registro de integridad.
+
+\myparagraph{Repositorio}
+\url{https://github.com/davidcepeda1/CERN_GenomixSecureNet} (versión \texttt{v1.0}).
+
+% ── Referencias ───────────────────────────────────────────────
+\newpage
+\renewcommand\refname{\large\textbf{Referencias}}
+\bibliography{referencias}
+
+\end{document}
